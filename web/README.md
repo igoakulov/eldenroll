@@ -92,7 +92,7 @@ Most players keep this open on a phone beside a console, so desktop gets no layo
 - Loading checks a run against the current data and never crashes. Regions, classes, shortlisted weapons, never-roll entries and felled or skipped bosses gone from the data are dropped; with no class left, every class is on. If one of the current objective's ids is gone, it rerolls from that step on in roll order, as the reroll slider would, keeping the boss, the class and every slot before it: the player may have spent effort fetching that gear. This reroll isn't counted as theirs. A save in an unknown shape keeps what it can read, and an objective it can't read rolls anew. One that holds nothing usable, unreadable or with no run in it, is set aside under a key of its own and Start opens fresh: only the app writes saves, so it means a bug, and a reset prompt would give the player nothing to choose.
 - `deadBosses` entries carry `instanceId` and the `objectiveIndex` showing when the boss was marked, `0` before objective 1, in marking order. The timeline draws a boss felled on the way from this index. It stays on the boss rather than becoming an event of its own, so such bosses could later fold into their objective as other kills.
 - The app asks the browser to keep its storage (`navigator.storage.persist()`), so a phone short of space clears it last. Safari deletes a site's storage after seven days of Safari use without a visit; an app added to the Home Screen counts only its own days of use, so playing keeps it.
-- No personal data and no cookies. Runs never leave the device; the only thing sent anywhere is anonymous run stats (#Analytics), with nothing that identifies a player.
+- No personal data and no cookies. Runs never leave the device; the only thing sent anywhere is anonymous run stats (#Analytics), with nothing that identifies a person.
 
 ## Installing
 
@@ -112,10 +112,12 @@ The app's page carries a search title, a description and a link preview, set int
 
 ## Analytics
 
-Anonymous run stats in PostHog, to tune the odds and the app from real runs. The privacy line in #How it works and the last rule of #Saving must stay true: nothing identifies a player, and PostHog stores nothing on the device.
+Anonymous run stats in PostHog, to tune the odds and the app from real runs. The privacy line in #How it works and the last rule of #Saving must stay true: nothing identifies a person, and PostHog stores nothing on the device.
 
 - **Cookieless.** PostHog's cookieless mode `always` on its US cloud, with person profiles off, so no consent prompt is needed. The project must have cookieless tracking on (Settings → Project → Web analytics), or PostHog drops every event.
-- **The run, not the player.** Every run event carries the run's stored `runId`, so one run can be followed from start to finish; nothing links two runs or two days to a player. The device's run history, finished runs kept and days since the earliest, is worked out from the saved runs.
+- **Anonymous player ID.** The app keeps an anonymous UUID in `localStorage` (`eldenroll.player`) and sends it as `player_id` on every event, so activity can be followed across days in one browser or installed app without identifying a person. Home-screen apps have separate storage from Safari on iOS and macOS; Chromium profiles may share storage across browser and installed app. Clearing storage starts a new player.
+- **Legacy link.** On first launch after this change, if local history has runs, one `player_link` event lists their `runId`s so old run events can be attributed to the new player ID; it is guarded to send once and new players never send it.
+- **The run.** Every run event carries the run's stored `runId`, so one run can be followed from start to finish. The device's run history, finished runs kept and days since the earliest, is worked out from the saved runs.
 - **As little as the questions need.** At most one event per objective, so quota lasts and there is less to read: no event per roll or reroll, no autocapture, session recording, surveys, feature flags or page-leave. An item's reroll rate is judged against rolls per run or the simulation's exposure, not against logged rolls.
 - **Only from the live site.** Events are sent only from `eldenroll.com`: development and local builds never send. PostHog loads after the app shows; events made offline may be lost when the app closes.
 - **Past ad blockers.** Events go to `eldenroll.com/ingest`, which the site's Worker forwards to PostHog, so blockers that refuse PostHog's own address don't drop them.
@@ -125,6 +127,7 @@ Anonymous run stats in PostHog, to tune the odds and the app from real runs. The
 | Event | Sent at | Carries |
 |---|---|---|
 | App opened | each load, as PostHog's page view | installed or in the browser; PostHog adds device, OS, time zone, screen and referring site |
+| Player link | first launch with a new player ID and saved runs on the device | the `run_ids` kept in local history, sent once |
 | How it works opened | its page opening | where from, Start's tagline or the menu, and whether a run is in progress: a player who never finds it may never start |
 | Run started | `Start run` | level, stats, regions, classes left off, `Max stat gap`, shortlist size and whether it rolls, `Never roll` entries, bosses felled before the run, skipped bosses, finished runs on the device and days since the earliest |
 | Objective done | the end of `Done`'s countdown, so an undone `Done` sends nothing | objective number, boss, class; level, stats and regions at `Done`, so leveling and the regions finished before moving on show per objective; each reroll's scope and what its target replaced, the slot the player meant to change rather than the slots after it, both talismans for `Talismans` since they roll as one draw; bosses marked felled on the way during the objective |
@@ -132,7 +135,7 @@ Anonymous run stats in PostHog, to tune the odds and the app from real runs. The
 | Run finished | `Finish run`, `New run`, or every boss felled or skipped | how it ended, objectives done, the run's age in days |
 | Error | an uncaught error, or a save set aside | the message |
 
-The run events, from Run started to Run finished, carry `runId`.
+Every event carries the anonymous `player_id`. The run events, from Run started to Run finished, carry `runId`.
 
 ## Summary
 

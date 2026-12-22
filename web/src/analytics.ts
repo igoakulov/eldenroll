@@ -9,6 +9,8 @@ import type { SettingsTab } from "./views/RunSettings";
 const TOKEN = "phc_mBVPeZZao8P4PgTGRiZWFQNY5HLVnakFCwHzw8q9o8fX";
 const LIVE_HOST = "eldenroll.com";
 const OWNER_KEY = "eldenroll.owner";
+const PLAYER_KEY = "eldenroll.player";
+const PLAYER_LINKED_KEY = "eldenroll.playerLinked";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Value = string | number | boolean | null | readonly string[] | Readonly<Record<string, number>>;
@@ -51,12 +53,31 @@ function send(event: string, props: Props): void {
   else client.capture(event, props);
 }
 
+function newId(): string {
+  return typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Anonymous browser/install profile ID, kept in localStorage; a fresh ID marks this install's first launch. */
+function startPlayer(): { readonly id: string; readonly isNew: boolean } {
+  const saved = storage()?.getItem(PLAYER_KEY) ?? null;
+  if (saved !== null && saved !== "") return { id: saved, isNew: false };
+  const id = newId();
+  storage()?.setItem(PLAYER_KEY, id);
+  return { id, isNew: true };
+}
+
 /** Loads PostHog once the app shows, on the live site only: development and local builds never send. Events tracked
- * before it loads wait for it. */
-export function startAnalytics(): void {
+ * before it loads wait for it. `historyRunIds` are the runs already stored on this device, linked once on rollout. */
+export function startAnalytics(historyRunIds: readonly string[] = []): void {
   if (started) return;
   started = true;
   if (globalThis.location?.hostname !== LIVE_HOST) return;
+  const player = startPlayer();
+  const linkRuns = player.isNew && storage()?.getItem(PLAYER_LINKED_KEY) !== "1"
+    ? [...new Set(historyRunIds)]
+    : [];
   addEventListener("error", (event) => send("error", { message: String(event.message) }));
   addEventListener("unhandledrejection", (event) => send("error", { message: String(event.reason) }));
   void import("posthog-js/dist/module.slim").then(({ posthog }) => {
@@ -83,8 +104,12 @@ export function startAnalytics(): void {
       advanced_disable_flags: true,
       disable_external_dependency_loading: true,
     });
-    posthog.register({ installed: installed(), owner: isOwner() });
+    posthog.register({ installed: installed(), owner: isOwner(), player_id: player.id });
     posthog.capture("$pageview");
+    if (linkRuns.length > 0) {
+      posthog.capture("player_link", { run_ids: linkRuns });
+      storage()?.setItem(PLAYER_LINKED_KEY, "1");
+    }
     client = posthog;
     for (const [event, props] of queue.splice(0)) posthog.capture(event, props);
   });

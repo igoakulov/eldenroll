@@ -550,7 +550,10 @@ export function App() {
     boot()
       .then((loaded) => {
         if (current) setState({ status: "ready", ...loaded });
-        startAnalytics();
+        startAnalytics([
+          ...(loaded.saved === null ? [] : [loaded.saved.runId]),
+          ...loaded.finished.map((one) => one.runId),
+        ]);
       })
       .catch((error: unknown) => {
         console.error(error);
